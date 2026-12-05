@@ -13,8 +13,13 @@ class UserTestCase(APITestCase):
             city='Москва',
             phone='+79990000000'
         )
+        self.other_user = User.objects.create_user(
+            email='other@sky.pro',
+            password='testpassword123'
+        )
 
     def test_user_update(self):
+        self.client.force_authenticate(user=self.user)
         url = reverse('users:user-update', args=(self.user.pk,))
         data = {
             'first_name': 'Евгений',
@@ -28,3 +33,8 @@ class UserTestCase(APITestCase):
         self.assertEqual(self.user.city, 'Красноярск')
         self.assertEqual(self.user.phone, '+79991234567')
 
+    def test_other_user_update_forbidden(self):
+        self.client.force_authenticate(user=self.user)
+        url = reverse('users:user-update', args=(self.other_user.pk,))
+        response = self.client.patch(url, {'city': 'Сочи'})
+        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
