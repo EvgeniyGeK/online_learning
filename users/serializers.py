@@ -18,6 +18,21 @@ class PaymentDetailSerializer(serializers.ModelSerializer):
         fields = ('id', 'payment_date', 'paid_course', 'paid_lesson', 'amount', 'payment_method')
 
 
+class UserRegisterSerializer(serializers.ModelSerializer):
+    password = serializers.CharField(write_only=True, min_length=8)
+
+    class Meta:
+        model = User
+        fields = ('id', 'email', 'password', 'first_name', 'last_name', 'phone', 'city', 'avatar')
+
+    def create(self, validated_data):
+        password = validated_data.pop('password')
+        user = User(**validated_data)
+        user.set_password(password)
+        user.save()
+        return user
+
+
 class UserSerializer(serializers.ModelSerializer):
     payments = PaymentDetailSerializer(many=True, read_only=True)
 
@@ -25,3 +40,10 @@ class UserSerializer(serializers.ModelSerializer):
         model = User
         fields = ('id', 'email', 'phone', 'city', 'avatar', 'first_name', 'last_name', 'payments')
 
+
+class UserPublicSerializer(serializers.ModelSerializer):
+    """Сериализатор для просмотра чужого профиля (без фамилии, пароля и истории платежей)."""
+
+    class Meta:
+        model = User
+        fields = ('id', 'email', 'phone', 'city', 'avatar', 'first_name')
