@@ -11,6 +11,11 @@ class CourseTestCase(APITestCase):
             title='Python-разработчик',
             description='Базовый курс по Python и Django'
         )
+        self.lesson = Lesson.objects.create(
+            title='Урок 1. Введение в DRF',
+            description='Изучаем ViewSets и Generics',
+            course=self.course
+        )
 
     def test_course_create(self):
         url = reverse('materials:courses-list')
@@ -31,8 +36,12 @@ class CourseTestCase(APITestCase):
     def test_course_retrieve(self):
         url = reverse('materials:courses-detail', args=(self.course.pk,))
         response = self.client.get(url)
+        data = response.json()
         self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(response.json()['title'], self.course.title)
+        self.assertEqual(data['title'], self.course.title)
+        self.assertEqual(data['lessons_count'], 1)
+        self.assertEqual(len(data['lessons']), 1)
+        self.assertEqual(data['lessons'][0]['title'], self.lesson.title)
 
     def test_course_update(self):
         url = reverse('materials:courses-detail', args=(self.course.pk,))
