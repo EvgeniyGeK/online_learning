@@ -25,7 +25,7 @@ class CourseViewSet(viewsets.ModelViewSet):
         elif self.action in ['retrieve', 'update', 'partial_update']:
             self.permission_classes = [IsAuthenticated, IsModer | IsOwner]
         elif self.action == 'destroy':
-            self.permission_classes = [IsAuthenticated, ~IsModer & IsOwner]
+            self.permission_classes = [IsAuthenticated, ~IsModer, IsOwner]
         else:
             self.permission_classes = [IsAuthenticated]
         return super().get_permissions()
@@ -67,4 +67,4 @@ class LessonUpdateAPIView(generics.UpdateAPIView):
 class LessonDestroyAPIView(generics.DestroyAPIView):
     queryset = Lesson.objects.all()
     serializer_class = LessonSerializer
-    permission_classes = [IsAuthenticated, ~IsModer & IsOwner]
+    permission_classes = [IsAuthenticated, ~IsModer, IsOwner]
