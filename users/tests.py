@@ -32,8 +32,8 @@ class UserTestCase(APITestCase):
             payment_method=Payment.PAYMENT_TRANSFER
         )
 
-    def test_user_register_and_login(self):
-        # Регистрация доступна без авторизации
+    def test_user_register_login_and_token_refresh(self):
+        # 1. Регистрация нового пользователя (без авторизации)
         register_url = reverse('users:user-register')
         response = self.client.post(register_url, {
             'email': 'newuser@sky.pro',
@@ -42,26 +42,45 @@ class UserTestCase(APITestCase):
         })
         self.assertEqual(response.status_code, status.HTTP_201_CREATED)
 
-        # Получение пары JWT-токенов
+        # 2. Получение пары JWT-токенов
         login_url = reverse('users:login')
         login_response = self.client.post(login_url, {
             'email': 'newuser@sky.pro',
             'password': 'strongpassword123'
         })
         self.assertEqual(login_response.status_code, status.HTTP_200_OK)
-        self.assertIn('access', login_response.json())
-        self.assertIn('refresh', login_response.json())
+        tokens = login_response.json()
+        self.assertIn('access', tokens)
+        self.assertIn('refresh', tokens)
+
+        # 3. Обновление access-токена по refresh-токену
+        refresh_url = reverse('users:token-refresh')
+        refresh_response = self.client.post(refresh_url, {'refresh': tokens['refresh']})
+        self.assertEqual(refresh_response.status_code, status.HTTP_200_OK)
+        self.assertIn('access', refresh_response.json())
+
+    def test_user_list(self):
+        url = reverse('users:user-list')
+
+        # Без авторизации — 401
+        self.assertEqual(self.client.get(url).status_code, status.HTTP_401_UNAUTHORIZED)
+
+        # Авторизованный пользователь получает список пользователей
+        self.client.force_authenticate(user=self.user)
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(len(response.json()), 2)
 
     def test_user_retrieve_own_vs_other_profile(self):
         self.client.force_authenticate(user=self.user)
 
-        # Просмотр своего профиля: есть фамилия и история платежей
+        # Свой профиль: полные данные (фамилия и история платежей)
         own_url = reverse('users:user-detail', args=(self.user.pk,))
         own_data = self.client.get(own_url).json()
         self.assertEqual(own_data['last_name'], 'Иванов')
         self.assertEqual(len(own_data['payments']), 1)
 
-        # Просмотр чужого профиля: скрыты фамилия, пароль и платежи
+        # Чужой профиль: только общие поля (без фамилии, пароля и платежей)
         other_url = reverse('users:user-detail', args=(self.other_user.pk,))
         other_data = self.client.get(other_url).json()
         self.assertEqual(other_data['first_name'], 'Иван')
@@ -72,7 +91,7 @@ class UserTestCase(APITestCase):
     def test_user_update_and_delete_permissions(self):
         self.client.force_authenticate(user=self.user)
 
-        # Чужой профиль редактировать и удалять нельзя
+        # Чужой профиль редактировать и удалять запрещено
         other_update_url = reverse('users:user-update', args=(self.other_user.pk,))
         other_delete_url = reverse('users:user-delete', args=(self.other_user.pk,))
         self.assertEqual(self.client.patch(other_update_url, {'city': 'Сочи'}).status_code, status.HTTP_403_FORBIDDEN)

@@ -28,7 +28,7 @@ class CourseSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Course
-        fields = ('id', 'title', 'preview', 'description', 'owner', 'lessons_count', 'lessons')
+        fields = ('id', 'title', 'preview', 'description', 'owner', 'lessons_count', 'is_subscribed', 'lessons')
         validators = [NoExternalLinksValidator(fields=('title', 'description'))]
 
 
