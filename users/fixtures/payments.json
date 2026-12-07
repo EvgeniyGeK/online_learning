@@ -1,5 +1,45 @@
 [
 {
+  "model": "users.user",
+  "pk": 1,
+  "fields": {
+    "password": "pbkdf2_sha256$1500000$PfGP9kY1vGDl0Z6bobKfrY$GbtBzjxX2bWhmRdXXLFH+fFOyCMDRQNp69jaHbqGB9A=",
+    "last_login": null,
+    "is_superuser": true,
+    "first_name": "Евгений",
+    "last_name": "",
+    "is_staff": true,
+    "is_active": true,
+    "date_joined": "2026-11-28T19:10:31.928Z",
+    "email": "evgeniygek@gmail.com",
+    "phone": "+79991234567",
+    "city": "Красноярск",
+    "avatar": "",
+    "groups": [],
+    "user_permissions": []
+  }
+},
+{
+  "model": "users.user",
+  "pk": 2,
+  "fields": {
+    "password": "",
+    "last_login": null,
+    "is_superuser": false,
+    "first_name": "Иван",
+    "last_name": "",
+    "is_staff": false,
+    "is_active": true,
+    "date_joined": "2026-12-05T17:44:59.211Z",
+    "email": "student@sky.pro",
+    "phone": null,
+    "city": "Москва",
+    "avatar": "",
+    "groups": [],
+    "user_permissions": []
+  }
+},
+{
   "model": "users.payment",
   "pk": 1,
   "fields": {
@@ -21,6 +61,37 @@
     "paid_lesson": 2,
     "amount": "3500.00",
     "payment_method": "cash"
+  }
+},
+{
+  "model": "materials.course",
+  "pk": 1,
+  "fields": {
+    "title": "Python-разработчик",
+    "preview": "",
+    "description": "Курс по созданию веб-приложений на Django и DRF"
+  }
+},
+{
+  "model": "materials.lesson",
+  "pk": 1,
+  "fields": {
+    "title": "Обновлённый урок",
+    "description": "Первый урок курса",
+    "preview": "",
+    "video_url": "https://youtube.com",
+    "course": 1
+  }
+},
+{
+  "model": "materials.lesson",
+  "pk": 2,
+  "fields": {
+    "title": "Урок 1. Введение в DRF",
+    "description": "Изучаем сериализаторы",
+    "preview": "",
+    "video_url": null,
+    "course": 1
   }
 }
 ]

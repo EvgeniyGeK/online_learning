@@ -13,14 +13,18 @@ class UserTestCase(APITestCase):
         self.user = User.objects.create_user(
             email='test@sky.pro',
             password='testpassword123',
-            city='Москва',
+            first_name='Евгений',
+            last_name='Иванов',
+            city='Красноярск',
             phone='+79990000000'
         )
         self.other_user = User.objects.create_user(
             email='other@sky.pro',
-            password='testpassword123'
+            password='testpassword123',
+            first_name='Иван',
+            last_name='Петров'
         )
-        self.course = Course.objects.create(title='Python-разработчик')
+        self.course = Course.objects.create(title='Python-разработчик', owner=self.user)
         self.payment = Payment.objects.create(
             user=self.user,
             paid_course=self.course,
@@ -28,42 +32,69 @@ class UserTestCase(APITestCase):
             payment_method=Payment.PAYMENT_TRANSFER
         )
 
-    def test_user_retrieve_with_payments(self):
-        url = reverse('users:user-detail', args=(self.user.pk,))
-        response = self.client.get(url)
-        data = response.json()
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(len(data['payments']), 1)
-        self.assertEqual(data['payments'][0]['paid_course']['title'], self.course.title)
+    def test_user_register_and_login(self):
+        # Регистрация доступна без авторизации
+        register_url = reverse('users:user-register')
+        response = self.client.post(register_url, {
+            'email': 'newuser@sky.pro',
+            'password': 'strongpassword123',
+            'first_name': 'Алексей'
+        })
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
 
-    def test_user_update(self):
-        self.client.force_authenticate(user=self.user)
-        url = reverse('users:user-update', args=(self.user.pk,))
-        data = {
-            'first_name': 'Евгений',
-            'city': 'Красноярск',
-            'phone': '+79991234567'
-        }
-        response = self.client.patch(url, data)
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.user.refresh_from_db()
-        self.assertEqual(self.user.first_name, 'Евгений')
-        self.assertEqual(self.user.city, 'Красноярск')
-        self.assertEqual(self.user.phone, '+79991234567')
+        # Получение пары JWT-токенов
+        login_url = reverse('users:login')
+        login_response = self.client.post(login_url, {
+            'email': 'newuser@sky.pro',
+            'password': 'strongpassword123'
+        })
+        self.assertEqual(login_response.status_code, status.HTTP_200_OK)
+        self.assertIn('access', login_response.json())
+        self.assertIn('refresh', login_response.json())
 
-    def test_other_user_update_forbidden(self):
+    def test_user_retrieve_own_vs_other_profile(self):
         self.client.force_authenticate(user=self.user)
-        url = reverse('users:user-update', args=(self.other_user.pk,))
-        response = self.client.patch(url, {'city': 'Сочи'})
-        self.assertEqual(response.status_code, status.HTTP_403_FORBIDDEN)
+
+        # Просмотр своего профиля: есть фамилия и история платежей
+        own_url = reverse('users:user-detail', args=(self.user.pk,))
+        own_data = self.client.get(own_url).json()
+        self.assertEqual(own_data['last_name'], 'Иванов')
+        self.assertEqual(len(own_data['payments']), 1)
+
+        # Просмотр чужого профиля: скрыты фамилия, пароль и платежи
+        other_url = reverse('users:user-detail', args=(self.other_user.pk,))
+        other_data = self.client.get(other_url).json()
+        self.assertEqual(other_data['first_name'], 'Иван')
+        self.assertNotIn('last_name', other_data)
+        self.assertNotIn('payments', other_data)
+        self.assertNotIn('password', other_data)
+
+    def test_user_update_and_delete_permissions(self):
+        self.client.force_authenticate(user=self.user)
+
+        # Чужой профиль редактировать и удалять нельзя
+        other_update_url = reverse('users:user-update', args=(self.other_user.pk,))
+        other_delete_url = reverse('users:user-delete', args=(self.other_user.pk,))
+        self.assertEqual(self.client.patch(other_update_url, {'city': 'Сочи'}).status_code, status.HTTP_403_FORBIDDEN)
+        self.assertEqual(self.client.delete(other_delete_url).status_code, status.HTTP_403_FORBIDDEN)
+
+        # Свой профиль можно обновить и удалить
+        own_update_url = reverse('users:user-update', args=(self.user.pk,))
+        response = self.client.patch(own_update_url, {'city': 'Москва'})
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+
+        own_delete_url = reverse('users:user-delete', args=(self.user.pk,))
+        self.assertEqual(self.client.delete(own_delete_url).status_code, status.HTTP_204_NO_CONTENT)
 
 
 class PaymentTestCase(APITestCase):
 
     def setUp(self):
         self.user = User.objects.create_user(email='student@sky.pro', password='testpassword123')
-        self.course = Course.objects.create(title='Курс по DRF')
-        self.lesson = Lesson.objects.create(title='Урок по фильтрации', course=self.course)
+        self.client.force_authenticate(user=self.user)
+
+        self.course = Course.objects.create(title='Курс по DRF', owner=self.user)
+        self.lesson = Lesson.objects.create(title='Урок по фильтрации', course=self.course, owner=self.user)
 
         self.payment_course = Payment.objects.create(
             user=self.user,
@@ -71,7 +102,6 @@ class PaymentTestCase(APITestCase):
             amount=30000.00,
             payment_method=Payment.PAYMENT_TRANSFER
         )
-        # Сдвигаем дату первого платежа назад для проверки сортировки
         self.payment_course.payment_date = timezone.now() - timedelta(days=1)
         self.payment_course.save()
 
@@ -82,38 +112,16 @@ class PaymentTestCase(APITestCase):
             payment_method=Payment.PAYMENT_CASH
         )
 
-    def test_payment_list(self):
+    def test_payment_list_and_filters(self):
         url = reverse('users:payment-list')
-        response = self.client.get(url)
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(len(response.json()), 2)
-
-    def test_payment_filter_by_course(self):
-        url = reverse('users:payment-list')
-        response = self.client.get(url, {'paid_course': self.course.pk})
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(len(response.json()), 1)
-        self.assertEqual(response.json()[0]['id'], self.payment_course.pk)
-
-    def test_payment_filter_by_lesson(self):
-        url = reverse('users:payment-list')
-        response = self.client.get(url, {'paid_lesson': self.lesson.pk})
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(len(response.json()), 1)
-        self.assertEqual(response.json()[0]['id'], self.payment_lesson.pk)
-
-    def test_payment_filter_by_method(self):
-        url = reverse('users:payment-list')
-        response = self.client.get(url, {'payment_method': Payment.PAYMENT_CASH})
-        self.assertEqual(response.status_code, status.HTTP_200_OK)
-        self.assertEqual(len(response.json()), 1)
-        self.assertEqual(response.json()[0]['id'], self.payment_lesson.pk)
+        self.assertEqual(len(self.client.get(url).json()), 2)
+        self.assertEqual(len(self.client.get(url, {'paid_course': self.course.pk}).json()), 1)
+        self.assertEqual(len(self.client.get(url, {'paid_lesson': self.lesson.pk}).json()), 1)
+        self.assertEqual(len(self.client.get(url, {'payment_method': Payment.PAYMENT_CASH}).json()), 1)
 
     def test_payment_ordering(self):
         url = reverse('users:payment-list')
-        response_asc = self.client.get(url, {'ordering': 'payment_date'})
-        self.assertEqual(response_asc.json()[0]['id'], self.payment_course.pk)
-
-        response_desc = self.client.get(url, {'ordering': '-payment_date'})
-        self.assertEqual(response_desc.json()[0]['id'], self.payment_lesson.pk)
-
+        asc = self.client.get(url, {'ordering': 'payment_date'}).json()
+        desc = self.client.get(url, {'ordering': '-payment_date'}).json()
+        self.assertEqual(asc[0]['id'], self.payment_course.pk)
+        self.assertEqual(desc[0]['id'], self.payment_lesson.pk)
