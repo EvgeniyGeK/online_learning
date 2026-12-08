@@ -1,5 +1,6 @@
 from django.shortcuts import get_object_or_404
-from rest_framework import viewsets, generics
+from drf_spectacular.utils import extend_schema, inline_serializer
+from rest_framework import viewsets, generics, serializers
 from rest_framework.permissions import IsAuthenticated
 from rest_framework.response import Response
 from rest_framework.views import APIView
@@ -75,8 +76,24 @@ class LessonDestroyAPIView(generics.DestroyAPIView):
     serializer_class = LessonSerializer
     permission_classes = [IsAuthenticated, ~IsModer, IsOwner]
 
+
 class SubscriptionAPIView(APIView):
     permission_classes = [IsAuthenticated]
+
+    @extend_schema(
+        summary='Управление подпиской на курс',
+        description='Добавляет подписку на курс, если её нет, или удаляет, если она уже оформлена.',
+        request=inline_serializer(
+            name='SubscriptionRequest',
+            fields={'course_id': serializers.IntegerField()}
+        ),
+        responses={
+            200: inline_serializer(
+                name='SubscriptionResponse',
+                fields={'message': serializers.CharField()}
+            )
+        },
+    )
 
     def post(self, request, *args, **kwargs):
         user = request.user
