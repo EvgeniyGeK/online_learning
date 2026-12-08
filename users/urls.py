@@ -9,7 +9,7 @@ from users.views import (
     UserRetrieveAPIView,
     UserUpdateAPIView,
     UserDestroyAPIView,
-    PaymentListAPIView,
+    PaymentListAPIView, PaymentCreateAPIView, PaymentStatusAPIView,
 )
 
 app_name = UsersConfig.name
@@ -28,4 +28,6 @@ urlpatterns = [
 
     # Платежи
     path('payments/', PaymentListAPIView.as_view(), name='payment-list'),
+    path('payments/create/', PaymentCreateAPIView.as_view(), name='payment-create'),
+    path('payments/<int:pk>/status/', PaymentStatusAPIView.as_view(), name='payment-status'),
 ]

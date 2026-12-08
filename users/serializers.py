@@ -7,6 +7,7 @@ class PaymentSerializer(serializers.ModelSerializer):
     class Meta:
         model = Payment
         fields = '__all__'
+        read_only_fields = ('user', 'payment_date', 'session_id', 'payment_link', 'payment_status')
 
 
 class PaymentDetailSerializer(serializers.ModelSerializer):
@@ -15,7 +16,8 @@ class PaymentDetailSerializer(serializers.ModelSerializer):
 
     class Meta:
         model = Payment
-        fields = ('id', 'payment_date', 'paid_course', 'paid_lesson', 'amount', 'payment_method')
+        fields = '__all__'
+        read_only_fields = ('user', 'payment_date', 'session_id', 'payment_link', 'payment_status')
 
 
 class UserRegisterSerializer(serializers.ModelSerializer):
