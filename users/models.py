@@ -86,6 +86,9 @@ class Payment(models.Model):
         default=PAYMENT_TRANSFER,
         verbose_name='Способ оплаты'
     )
+    session_id = models.CharField(max_length=255, blank=True, null=True, verbose_name='ID сессии Stripe')
+    payment_link = models.URLField(max_length=500, blank=True, null=True, verbose_name='Ссылка на оплату')
+    payment_status = models.CharField(max_length=50, default='unpaid', verbose_name='Статус оплаты')
 
     class Meta:
         verbose_name = 'Платеж'
@@ -95,4 +98,5 @@ class Payment(models.Model):
     def __str__(self):
         target = self.paid_course if self.paid_course else self.paid_lesson
         return f'{self.user} - {target} ({self.amount})'
+
 
