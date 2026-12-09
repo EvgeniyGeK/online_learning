@@ -1,4 +1,6 @@
 from datetime import timedelta
+from unittest.mock import patch
+
 from django.urls import reverse
 from django.utils import timezone
 from rest_framework import status
@@ -144,3 +146,57 @@ class PaymentTestCase(APITestCase):
         desc = self.client.get(url, {'ordering': '-payment_date'}).json()
         self.assertEqual(asc[0]['id'], self.payment_course.pk)
         self.assertEqual(desc[0]['id'], self.payment_lesson.pk)
+
+
+class StripePaymentTestCase(APITestCase):
+
+    def setUp(self):
+        self.user = User.objects.create_user(email='payer@sky.pro', password='testpassword123')
+        self.client.force_authenticate(user=self.user)
+        self.course = Course.objects.create(title='Курс по Stripe', owner=self.user)
+
+    @patch('users.views.create_stripe_session')
+    @patch('users.views.create_stripe_price')
+    @patch('users.views.create_stripe_product')
+    def test_payment_create_stripe(self, mock_product, mock_price, mock_session):
+        mock_product.return_value = 'prod_test_123'
+        mock_price.return_value = 'price_test_123'
+        mock_session.return_value = ('cs_test_123', 'https://stripe.com')
+
+        url = reverse('users:payment-create')
+        data = {
+            'paid_course': self.course.pk,
+            'amount': '15000.00',
+            'payment_method': Payment.PAYMENT_TRANSFER
+        }
+        response = self.client.post(url, data)
+        res_data = response.json()
+
+        self.assertEqual(response.status_code, status.HTTP_201_CREATED)
+        self.assertEqual(res_data['session_id'], 'cs_test_123')
+        self.assertEqual(res_data['payment_link'], 'https://stripe.com')
+        mock_product.assert_called_once_with(self.course.title)
+
+    @patch('users.views.retrieve_stripe_session')
+    def test_payment_status_stripe(self, mock_retrieve):
+        mock_retrieve.return_value = {
+            'id': 'cs_test_123',
+            'status': 'complete',
+            'payment_status': 'paid',
+        }
+        payment = Payment.objects.create(
+            user=self.user,
+            paid_course=self.course,
+            amount=15000.00,
+            payment_method=Payment.PAYMENT_TRANSFER,
+            session_id='cs_test_123'
+        )
+
+        url = reverse('users:payment-status', args=(payment.pk,))
+        response = self.client.get(url)
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        self.assertEqual(response.json()['payment_status'], 'paid')
+
+    def test_swagger_docs_available(self):
+        response = self.client.get(reverse('swagger-ui'))
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
