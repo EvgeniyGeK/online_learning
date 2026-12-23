@@ -7,6 +7,7 @@ from rest_framework import status
 from rest_framework.test import APITestCase
 from materials.models import Course, Lesson
 from users.models import User, Payment
+from users.tasks import block_inactive_users
 
 
 class UserTestCase(APITestCase):
@@ -106,6 +107,23 @@ class UserTestCase(APITestCase):
 
         own_delete_url = reverse('users:user-delete', args=(self.user.pk,))
         self.assertEqual(self.client.delete(own_delete_url).status_code, status.HTTP_204_NO_CONTENT)
+
+    def test_block_inactive_users_task(self):
+        active_user = User.objects.create_user(email='active@sky.pro', password='testpassword123')
+        active_user.last_login = timezone.now() - timedelta(days=5)
+        active_user.save()
+
+        inactive_user = User.objects.create_user(email='inactive@sky.pro', password='testpassword123')
+        inactive_user.last_login = timezone.now() - timedelta(days=35)
+        inactive_user.save()
+
+        block_inactive_users()
+
+        active_user.refresh_from_db()
+        inactive_user.refresh_from_db()
+        self.assertTrue(active_user.is_active)
+        self.assertFalse(inactive_user.is_active)
+
 
 
 class PaymentTestCase(APITestCase):

@@ -1,8 +1,14 @@
+from datetime import timedelta
+from unittest.mock import patch
+
 from django.contrib.auth.models import Group
+from django.core import mail
 from django.urls import reverse
+from django.utils import timezone
 from rest_framework import status
 from rest_framework.test import APITestCase
 from materials.models import Course, Lesson, Subscription
+from materials.tasks import send_course_update_email
 from users.models import User
 
 
@@ -127,6 +133,21 @@ class CourseTestCase(APITestCase):
         self.client.force_authenticate(user=self.user)
         self.assertEqual(self.client.delete(url).status_code, status.HTTP_204_NO_CONTENT)
 
+    @patch('materials.views.send_course_update_email.delay')
+    def test_course_update_triggers_email_task(self, mock_delay):
+        self.client.force_authenticate(user=self.user)
+        url = reverse('materials:courses-detail', args=(self.course.pk,))
+        response = self.client.patch(url, {'title': 'Курс с рассылкой'})
+        self.assertEqual(response.status_code, status.HTTP_200_OK)
+        mock_delay.assert_called_once_with(self.course.pk)
+
+    def test_send_course_update_email_task_execution(self):
+        Subscription.objects.create(user=self.user, course=self.course)
+        send_course_update_email(self.course.pk)
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertIn(self.course.title, mail.outbox[0].subject)
+        self.assertEqual(mail.outbox[0].to, [self.user.email])
+
 
 class LessonTestCase(APITestCase):
 
@@ -228,6 +249,20 @@ class LessonTestCase(APITestCase):
         self.assertEqual(self.client.delete(delete_url).status_code, status.HTTP_204_NO_CONTENT)
         self.assertEqual(Lesson.objects.count(), 0)
 
+    @patch('materials.views.send_course_update_email.delay')
+    def test_lesson_update_4_hours_check(self, mock_delay):
+        self.client.force_authenticate(user=self.user)
+        url = reverse('materials:lesson-update', args=(self.lesson.pk,))
+
+        # 1. Курс только что создан (< 4 часов) — рассылка НЕ вызывается
+        self.client.patch(url, {'title': 'Свежее обновление урока'})
+        mock_delay.assert_not_called()
+
+        # 2. Сдвигаем updated_at курса на 5 часов назад (> 4 часов) — рассылка вызывается
+        Course.objects.filter(pk=self.course.pk).update(updated_at=timezone.now() - timedelta(hours=5))
+        self.client.patch(url, {'title': 'Обновление урока спустя 5 часов'})
+        mock_delay.assert_called_once_with(self.course.pk)
+
 class SubscriptionTestCase(APITestCase):
     def setUp(self):
 
@@ -258,3 +293,5 @@ class SubscriptionTestCase(APITestCase):
 
         response = self.client.post(self.url, {'course_id': 9999})
         self.assertEqual(response.status_code, status.HTTP_404_NOT_FOUND)
+
+
