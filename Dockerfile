@@ -12,7 +12,10 @@ RUN apt-get update && apt-get install -y --no-install-recommends \
 
 COPY requirements.txt .
 RUN pip install --no-cache-dir --upgrade pip && \
-    pip install --no-cache-dir -r requirements.txt
+    pip install --no-cache-dir -r requirements.txt && \
+    pip install --no-cache-dir django-celery-beat --no-deps && \
+    pip install --no-cache-dir python-crontab cron-descriptor django-timezone-field
+
 
 COPY . .
 

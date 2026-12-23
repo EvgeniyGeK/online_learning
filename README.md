@@ -158,7 +158,15 @@ Backend-сервис для образовательной онлайн-плат
      ```
 
 ---
+## Запуск проекта в Docker (Docker Compose)
 
+1. **Клонируйте репозиторий и создайте файл `.env`** на основе `.env.sample`:
+   ```bash
+   git clone https://github.com
+   cd online_learning
+   cp .env.sample .env
+   
+---
 ## Основные эндпоинты API
 
 ### Документация API
